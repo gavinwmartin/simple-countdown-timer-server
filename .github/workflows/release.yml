@@ -1,0 +1,44 @@
+# Builds countdown-timer.exe and attaches it to a GitHub release whenever a version tag (e.g. v1.2.0) is pushed.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run build
+
+      - name: Name the executable after the version
+        shell: pwsh
+        run: |
+          $name = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { 'dev' }
+          Rename-Item dist/countdown-timer.exe "countdown-timer-$name-windows.exe"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: countdown-timer-windows
+          path: dist/*.exe
+
+      - name: Publish release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.exe
+          generate_release_notes: true

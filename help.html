@@ -132,10 +132,17 @@
   <script>
     const settingsBtn  = document.getElementById('settingsBtn');
 
-    fetch('README.md')
+    fetch('/README.md')
       .then(res => res.text())
       .then(md => {
-        document.getElementById('readme').innerHTML = marked.parse(md);
+        const readme = document.getElementById('readme');
+        if (typeof marked !== 'undefined') {
+          readme.innerHTML = marked.parse(md);
+        } else {
+          // marked is loaded from a CDN, so fall back to plain text when offline.
+          readme.style.whiteSpace = 'pre-wrap';
+          readme.innerText = md;
+        }
       })
       .catch(err => {
         document.getElementById('readme').innerText =
@@ -143,7 +150,7 @@
       });
     
     function toSettings() {
-      window.location.replace('/countdown/');
+      window.location.href = '/';
     }
 
     settingsBtn.addEventListener('click', toSettings);

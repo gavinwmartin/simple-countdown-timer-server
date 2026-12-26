@@ -60,6 +60,7 @@
     input[type="time"],
     input[type="number"],
     input[type="text"],
+    textarea,
     select {
       background: #222;
       color: #fff;
@@ -67,6 +68,19 @@
       border-radius: 4px;
       padding: 4px 6px;
       font-size: 14px;
+      font-family: inherit;
+    }
+
+    textarea {
+      width: 100%;
+      box-sizing: border-box;
+      min-height: 3em;
+      resize: vertical;
+    }
+
+    .grow {
+      flex: 1;
+      min-width: 240px;
     }
 
     input[type="color"] {
@@ -76,6 +90,12 @@
       padding: 0;
       width: 40px;
       height: 24px;
+      vertical-align: middle;
+    }
+
+    input[type="range"] {
+      vertical-align: middle;
+      width: 160px;
     }
 
     input[type="checkbox"] {
@@ -89,13 +109,6 @@
 
     .small-input {
       width: 4em;
-    }
-
-    .buttons {
-      margin-top: 16px;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
     }
 
     button {
@@ -112,10 +125,85 @@
       background: #666;
     }
 
+    button:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+
     .hint {
       font-size: 12px;
       opacity: 0.7;
       margin-top: 4px;
+    }
+
+    .controls {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      padding: 10px 12px;
+      background: #111;
+      border: 1px solid #222;
+      border-radius: 6px;
+    }
+
+    .controls .readout {
+      font-size: 26px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      min-width: 5.5em;
+    }
+
+    .controls .state {
+      font-size: 12px;
+      opacity: 0.7;
+      min-width: 5em;
+    }
+
+    .controls .start { background: #1d7a1d; }
+    .controls .pause { background: #a66d00; }
+    .controls .stop  { background: #9a1c1c; }
+    .controls .reset { background: #1d4f9a; }
+
+    .preview-frame {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      overflow: hidden;
+      border: 1px solid #333;
+      border-radius: 4px;
+      background:
+        repeating-conic-gradient(#2a2a2a 0% 25%, #1a1a1a 0% 50%) 0 0 / 20px 20px;
+    }
+
+    .preview-frame iframe {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 1920px;
+      height: 1080px;
+      border: 0;
+      transform-origin: 0 0;
+      pointer-events: none;
+      /* Must match the display page's scheme or the browser paints an opaque backdrop. */
+      color-scheme: light;
+    }
+
+    .thumb {
+      max-height: 40px;
+      max-width: 120px;
+      vertical-align: middle;
+      background: repeating-conic-gradient(#2a2a2a 0% 25%, #1a1a1a 0% 50%) 0 0 / 10px 10px;
+    }
+
+    code.url {
+      background: #222;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 14px;
     }
 
     .preset-row {
@@ -143,12 +231,47 @@
       gap: 8px;
     }
 
+    .connection.offline {
+      color: #f66;
+    }
+
+    .overlay-card {
+      padding: 8px 10px;
+      margin-bottom: 10px;
+      background: #181818;
+      border: 1px solid #2c2c2c;
+      border-radius: 6px;
+    }
   </style>
 </head>
 
 <body>
   <div class="container">
-    <h1>Countdown Settings</h1>
+    <h1>Countdown Settings <span class="connection hint" id="connection"></span></h1>
+
+    <!-- LIVE CONTROLS -->
+    <div class="controls">
+      <span class="readout" id="readout">--:--:--</span>
+      <span class="state" id="stateLabel"></span>
+      <button class="start" data-action="start">Start</button>
+      <button class="pause" data-action="pause">Pause</button>
+      <button class="stop" data-action="stop">Stop</button>
+      <button class="reset" data-action="reset">Reset</button>
+      <button data-action="adjust" data-seconds="-60">-1 min</button>
+      <button data-action="adjust" data-seconds="60">+1 min</button>
+    </div>
+
+    <!-- PREVIEW -->
+    <h2>Preview</h2>
+    <div class="section">
+      <div class="preview-frame" id="previewFrame">
+        <iframe id="previewIframe" src="/display?preview=1" title="Countdown preview"></iframe>
+      </div>
+      <div class="row" style="margin-top: 8px;">
+        <label><input type="checkbox" id="previewAsObs"> Preview as OBS source</label>
+        <span class="hint">Shows a 1920×1080 output. The chequerboard shows transparent areas.</span>
+      </div>
+    </div>
 
     <!-- TIMER MODE -->
     <h2>Timer</h2>
@@ -160,22 +283,33 @@
 
       <div class="row" id="durationRow">
         <label>Hours
-          <input type="number" id="durHours" class="small-input" min="0" max="99">
+          <input type="number" data-setting="durHours" class="small-input" min="0" max="99">
         </label>
         <label>Minutes
-          <input type="number" id="durMinutes" class="small-input" min="0" max="59">
+          <input type="number" data-setting="durMinutes" class="small-input" min="0" max="59">
         </label>
         <label>Seconds
-          <input type="number" id="durSeconds" class="small-input" min="0" max="59">
+          <input type="number" data-setting="durSeconds" class="small-input" min="0" max="59">
         </label>
       </div>
 
       <div class="row" id="timeRow">
         <label>Target time
-          <input type="time" id="targetTime" step="1">
+          <input type="time" data-setting="targetTime" step="1">
         </label>
         <span class="hint">If the time has passed today, it will count down to tomorrow.</span>
       </div>
+
+      <div class="row">
+        <label>Time format
+          <select data-setting="timeFormat">
+            <option value="hh:mm:ss">HH:MM:SS (always show hours)</option>
+            <option value="auto">Auto (hide hours when under 1 hour)</option>
+            <option value="mm:ss">MM:SS (total minutes)</option>
+          </select>
+        </label>
+      </div>
+      <div class="hint">Timer changes apply to the countdown when it is reset. Use Reset after changing the duration.</div>
     </div>
 
     <!-- APPEARANCE -->
@@ -183,65 +317,303 @@
     <div class="section">
       <div class="row">
         <label>Background
-          <input type="color" id="bgColor">
+          <input type="color" data-setting="bgColor">
         </label>
         <label>Text colour
-          <input type="color" id="textColor">
+          <input type="color" data-setting="textColor">
+        </label>
+      </div>
+
+      <div class="row">
+        <label>Font
+          <select data-setting="fontFamily" id="fontFamily">
+            <option value="system">System default</option>
+            <option value="arial">Arial / Helvetica</option>
+            <option value="verdana">Verdana</option>
+            <option value="trebuchet">Trebuchet MS</option>
+            <option value="georgia">Georgia</option>
+            <option value="times">Times New Roman</option>
+            <option value="impact">Impact</option>
+            <option value="mono">Monospace</option>
+            <option value="custom">Other installed font…</option>
+          </select>
+        </label>
+        <label id="fontCustomRow">Font name
+          <input type="text" data-setting="fontCustom" placeholder="e.g. Montserrat">
         </label>
       </div>
 
       <div class="row">
         <label>Timer size (vh)
-          <input type="number" id="timerSize" class="small-input" min="5" max="40">
+          <input type="number" data-setting="timerSize" class="small-input" min="5" max="60">
         </label>
+        <label><input type="checkbox" data-setting="timerBold"> Bold timer</label>
         <span class="hint">Higher = bigger timer text. Uses viewport height units.</span>
       </div>
 
       <div class="row">
-        <label>Fade to black delay (seconds)
-          <input type="number" id="fadeToBlackSeconds" class="small-input" min="0" max="600">
+        <label>Fade out after finishing to
+          <select data-setting="fadeTo" id="fadeTo">
+            <option value="background">Background colour</option>
+            <option value="black">Black</option>
+            <option value="none">Don't fade – stay on 00:00:00</option>
+          </select>
         </label>
-        <span class="hint">Time after the timer hits 0 before the screen fades to black.</span>
+        <label id="fadeDelayRow">after (seconds)
+          <input type="number" data-setting="fadeToBlackSeconds" class="small-input" min="0" max="600">
+        </label>
+        <span class="hint">Time after the timer hits 0 before the text, clocks and logo fade away. "Background colour" keeps any background image.</span>
       </div>
 
       <div class="row">
         <label>Background image
           <input type="file" id="bgImageFile" accept="image/*">
-          <input type="hidden" id="bgImageDataUrl">
         </label>
+        <img class="thumb" id="bgImageThumb" alt="">
+        <input type="hidden" data-setting="backgroundImageUrl" id="backgroundImageUrl">
         <button type="button" id="clearBgImageBtn">Clear image</button>
-        <span class="hint">Choose a local image to fill the background. Stored only in this browser.</span>
       </div>
 
       <div class="row">
         <label>
-          <input type="checkbox" id="centerBlockEnabled">
+          <input type="checkbox" data-setting="centerBlockEnabled">
           Show centre block background
         </label>
         <span class="hint">Turn off to make the timer background fully transparent.</span>
       </div>
 
       <div class="row">
-        <label>Show status line
-          <input type="checkbox" id="showStatus">
+        <label>
+          <input type="checkbox" data-setting="showStatus">
+          Show status line
         </label>
         <span class="hint">Status shows "Running", "Paused", etc. Turn off for super clean display.</span>
       </div>
     </div>
 
-    <!-- MESSAGE -->
-    <h2>Message</h2>
+    <!-- MESSAGES -->
+    <h2>Messages</h2>
     <div class="section">
       <div class="row">
-        <label>Top message
-          <input type="text" id="messageText" placeholder="e.g. Service starts in">
+        <label class="grow">Top message (above the timer)
+          <textarea data-setting="messageText" placeholder="e.g. Service starts in"></textarea>
         </label>
       </div>
       <div class="row">
-        <label>Message size (vh)
-          <input type="number" id="messageSize" class="small-input" min="2" max="15">
+        <label>Size (vh)
+          <input type="number" data-setting="messageSize" class="small-input" min="1" max="30" step="0.5">
         </label>
-        <span class="hint">Applies the same text colour as the timer.</span>
+        <label><input type="checkbox" data-setting="messageBold"> Bold</label>
+        <label><input type="checkbox" data-setting="messageItalic"> Italic</label>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" data-setting="messageUseTextColor" id="messageUseTextColor"> Same colour as timer</label>
+        <label id="messageColorRow">Colour
+          <input type="color" data-setting="messageColor">
+        </label>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="row">
+        <label class="grow">Bottom message (below the timer)
+          <textarea data-setting="subMessageText" placeholder="e.g. Please take your seats"></textarea>
+        </label>
+      </div>
+      <div class="row">
+        <label>Size (vh)
+          <input type="number" data-setting="subMessageSize" class="small-input" min="1" max="30" step="0.5">
+        </label>
+        <label>Gap below timer (vh)
+          <input type="number" data-setting="subMessageGap" class="small-input" min="0" max="30" step="0.5">
+        </label>
+        <label><input type="checkbox" data-setting="subMessageBold"> Bold</label>
+        <label><input type="checkbox" data-setting="subMessageItalic"> Italic</label>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" data-setting="subMessageUseTextColor" id="subMessageUseTextColor"> Same colour as timer</label>
+        <label id="subMessageColorRow">Colour
+          <input type="color" data-setting="subMessageColor">
+        </label>
+      </div>
+      <div class="hint">Press Enter in either message box to start a new line.</div>
+    </div>
+
+    <!-- CUSTOM TEXT -->
+    <h2>Custom text &amp; clocks</h2>
+    <div class="section">
+      <div class="hint" style="margin-top: 0; margin-bottom: 8px;">
+        Extra titles or labels anywhere on screen, each with an optional live clock — e.g. "Local time in London" with
+        the clock set to Europe/London. Items placed in the same corner stack neatly.
+      </div>
+      <div id="overlayList"></div>
+      <div class="row" style="margin-top: 8px;">
+        <button type="button" id="addOverlayBtn">+ Add text</button>
+      </div>
+    </div>
+
+    <template id="overlayTemplate">
+      <div class="overlay-card">
+        <div class="row">
+          <strong class="overlay-title"></strong>
+          <label><input type="checkbox" data-o="enabled"> Show</label>
+          <span style="flex: 1"></span>
+          <button type="button" class="remove-overlay">Remove</button>
+        </div>
+        <div class="row">
+          <label class="grow">Text
+            <textarea data-o="text" placeholder="e.g. Local time in London"></textarea>
+          </label>
+        </div>
+        <div class="row">
+          <label>Position
+            <select data-o="position">
+              <optgroup label="With the timer">
+                <option value="above-timer">Above timer</option>
+                <option value="below-timer">Below timer</option>
+              </optgroup>
+              <optgroup label="Fixed on screen">
+                <option value="top-left">Top left</option>
+                <option value="top-center">Top centre</option>
+                <option value="top-right">Top right</option>
+                <option value="middle-left">Middle left</option>
+                <option value="middle-right">Middle right</option>
+                <option value="bottom-left">Bottom left</option>
+                <option value="bottom-center">Bottom centre</option>
+                <option value="bottom-right">Bottom right</option>
+                <option value="custom">Custom position…</option>
+              </optgroup>
+            </select>
+          </label>
+          <label>Size (vh)
+            <input type="number" data-o="size" class="small-input" min="1" max="30" step="0.5">
+          </label>
+          <label><input type="checkbox" data-o="bold"> Bold</label>
+          <label><input type="checkbox" data-o="italic"> Italic</label>
+        </div>
+        <div class="row edge-distance">
+          <label>Distance from edge (vh)
+            <input type="number" data-o="margin" class="small-input" min="0" max="50" step="0.5">
+          </label>
+          <span class="hint">Items sharing a corner stack; the one nearest the top/bottom edge sets the vertical distance.</span>
+        </div>
+        <div class="row custom-pos">
+          <label>Horizontal (%)
+            <input type="range" data-o="offsetX" min="0" max="100" step="0.5">
+          </label>
+          <label>Vertical (%)
+            <input type="range" data-o="offsetY" min="0" max="100" step="0.5">
+          </label>
+        </div>
+        <div class="row">
+          <label><input type="checkbox" data-o="useTextColor"> Same colour as timer</label>
+          <label class="colour-row">Colour <input type="color" data-o="color"></label>
+        </div>
+        <div class="row">
+          <label><input type="checkbox" data-o="showClock"> Show live clock</label>
+        </div>
+        <div class="row clock-options">
+          <label>Time zone
+            <select data-o="clockTimeZone" class="tz-select"></select>
+          </label>
+          <label>Format
+            <select data-o="clockFormat">
+              <option value="24h">24 hour</option>
+              <option value="12h">12 hour (AM/PM)</option>
+            </select>
+          </label>
+          <label><input type="checkbox" data-o="clockSeconds"> Seconds</label>
+          <label>Clock size (vh)
+            <input type="number" data-o="clockSize" class="small-input" min="1" max="40" step="0.5">
+          </label>
+          <label><input type="checkbox" data-o="clockSameLine"> Same line as text</label>
+        </div>
+      </div>
+    </template>
+
+    <!-- LOGO -->
+    <h2>Logo</h2>
+    <div class="section">
+      <div class="row">
+        <label><input type="checkbox" data-setting="logoEnabled"> Show logo</label>
+        <label>Image
+          <input type="file" id="logoFile" accept="image/*">
+        </label>
+        <img class="thumb" id="logoThumb" alt="">
+        <input type="hidden" data-setting="logoUrl" id="logoUrl">
+        <button type="button" id="clearLogoBtn">Clear logo</button>
+      </div>
+      <div class="hint">A PNG or SVG with a transparent background works best.</div>
+
+      <div class="row" style="margin-top: 8px;">
+        <label>Position
+          <select data-setting="logoPosition" id="logoPosition">
+            <optgroup label="With the timer">
+              <option value="above-timer">Above timer (moves with it)</option>
+              <option value="below-timer">Below timer (moves with it)</option>
+            </optgroup>
+            <optgroup label="Fixed on screen">
+              <option value="top-left">Top left</option>
+              <option value="top-center">Top centre</option>
+              <option value="top-right">Top right</option>
+              <option value="middle-left">Middle left</option>
+              <option value="middle-center">Centre (behind timer)</option>
+              <option value="middle-right">Middle right</option>
+              <option value="bottom-left">Bottom left</option>
+              <option value="bottom-center">Bottom centre</option>
+              <option value="bottom-right">Bottom right</option>
+              <option value="custom">Custom position…</option>
+            </optgroup>
+          </select>
+        </label>
+      </div>
+
+      <div class="row">
+        <label>Size (% of screen width)
+          <input type="range" data-setting="logoSize" min="2" max="100" step="1">
+          <span id="logoSizeValue"></span>
+        </label>
+        <label>Opacity (%)
+          <input type="range" data-setting="logoOpacity" min="0" max="100" step="5">
+          <span id="logoOpacityValue"></span>
+        </label>
+      </div>
+
+      <div class="row" id="logoMarginRow">
+        <label>Distance from edge (vh)
+          <input type="number" data-setting="logoMargin" class="small-input" min="0" max="50" step="0.5">
+        </label>
+      </div>
+
+      <div class="row" id="logoCustomRow">
+        <label>Horizontal (%)
+          <input type="range" data-setting="logoOffsetX" min="0" max="100" step="0.5">
+          <span id="logoOffsetXValue"></span>
+        </label>
+        <label>Vertical (%)
+          <input type="range" data-setting="logoOffsetY" min="0" max="100" step="0.5">
+          <span id="logoOffsetYValue"></span>
+        </label>
+        <span class="hint">Where the centre of the logo sits. 0% is left/top, 100% is right/bottom.</span>
+      </div>
+    </div>
+
+    <!-- OBS -->
+    <h2>OBS</h2>
+    <div class="section">
+      <div class="row">
+        <span>Browser source URL:</span>
+        <code class="url" id="obsUrl"></code>
+        <button type="button" id="copyObsUrlBtn">Copy</button>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" data-setting="obsTransparent"> Transparent background in OBS</label>
+        <span class="hint">Ignores the background colour/image in OBS so the timer can sit over your video. The centre block and alert colours still show if enabled.</span>
+      </div>
+      <div class="hint">
+        In OBS: Sources → + → Browser. Paste the URL above, set width 1920 and height 1080, and clear the Custom CSS box.
+        To control the timer from inside OBS, add this settings page as a dock (Docks → Custom Browser Docks) using
+        <code id="dockUrl"></code>.
       </div>
     </div>
 
@@ -249,20 +621,20 @@
     <h2>Alerts</h2>
     <div class="section">
       <div class="row">
-        <label><input type="checkbox" id="alert1Enabled"> Enable Alert 1</label>
+        <label><input type="checkbox" data-setting="alert1Enabled"> Enable Alert 1</label>
       </div>
       <div class="row">
         <label>Trigger at
-          <input type="number" id="alert1Minutes" class="small-input" min="0" max="999"> min
-          <input type="number" id="alert1Seconds" class="small-input" min="0" max="59"> sec remaining
+          <input type="number" data-setting="alert1Minutes" class="small-input" min="0" max="999"> min
+          <input type="number" data-setting="alert1Seconds" class="small-input" min="0" max="59"> sec remaining
         </label>
       </div>
       <div class="row">
         <label>Alert 1 background
-          <input type="color" id="alert1Bg">
+          <input type="color" data-setting="alert1Bg">
         </label>
         <label>Alert 1 text colour
-          <input type="color" id="alert1Text">
+          <input type="color" data-setting="alert1Text">
         </label>
       </div>
       <div class="hint">
@@ -272,20 +644,20 @@
 
     <div class="section">
       <div class="row">
-        <label><input type="checkbox" id="alert2Enabled"> Enable Alert 2</label>
+        <label><input type="checkbox" data-setting="alert2Enabled"> Enable Alert 2</label>
       </div>
       <div class="row">
         <label>Trigger at
-          <input type="number" id="alert2Minutes" class="small-input" min="0" max="999"> min
-          <input type="number" id="alert2Seconds" class="small-input" min="0" max="59"> sec remaining
+          <input type="number" data-setting="alert2Minutes" class="small-input" min="0" max="999"> min
+          <input type="number" data-setting="alert2Seconds" class="small-input" min="0" max="59"> sec remaining
         </label>
       </div>
       <div class="row">
         <label>Alert 2 background
-          <input type="color" id="alert2Bg">
+          <input type="color" data-setting="alert2Bg">
         </label>
         <label>Alert 2 text colour
-          <input type="color" id="alert2Text">
+          <input type="color" data-setting="alert2Text">
         </label>
       </div>
       <div class="hint">
@@ -312,8 +684,8 @@
         <button id="deletePresetBtn">Delete</button>
       </div>
       <div class="hint">
-        Presets store all settings above (mode, duration/time, colours, alerts, message, sizes, background image, fade
-        time).
+        Presets store all settings above (timer, colours, fonts, messages, logo, background, alerts). Presets can also be
+        loaded from Companion by name.
       </div>
     </div>
 
@@ -327,208 +699,287 @@
 
   <script>
     const API_HEADERS = { 'Content-Type': 'application/json' };
-    let presetsCache = [];
 
+    let currentSettings = null;
+    let presetsCache = [];
+    let timer = null;
+    let clockOffset = 0;
+
+    const settingInputs = Array.from(document.querySelectorAll('[data-setting]'));
     const modeDurationRadio = document.getElementById('modeDuration');
     const modeTimeRadio = document.getElementById('modeTime');
-    const durationRow = document.getElementById('durationRow');
-    const timeRow = document.getElementById('timeRow');
 
-    const durHoursInput = document.getElementById('durHours');
-    const durMinutesInput = document.getElementById('durMinutes');
-    const durSecondsInput = document.getElementById('durSeconds');
-    const targetTimeInput = document.getElementById('targetTime');
+    const $ = (id) => document.getElementById(id);
 
-    const bgColorInput = document.getElementById('bgColor');
-    const textColorInput = document.getElementById('textColor');
-    const timerSizeInput = document.getElementById('timerSize');
-    const fadeToBlackSecondsInput = document.getElementById('fadeToBlackSeconds');
-    const showStatusInput = document.getElementById('showStatus');
-    const bgImageFileInput = document.getElementById('bgImageFile');
-    const centerBlockEnabledInput = document.getElementById('centerBlockEnabled');
-    const bgImageDataUrlInput = document.getElementById('bgImageDataUrl');
-    const clearBgImageBtn = document.getElementById('clearBgImageBtn');
-
-    const messageTextInput = document.getElementById('messageText');
-    const messageSizeInput = document.getElementById('messageSize');
-
-    const alert1EnabledInput = document.getElementById('alert1Enabled');
-    const alert1MinutesInput = document.getElementById('alert1Minutes');
-    const alert1SecondsInput = document.getElementById('alert1Seconds');
-    const alert1BgInput = document.getElementById('alert1Bg');
-    const alert1TextInput = document.getElementById('alert1Text');
-
-    const alert2EnabledInput = document.getElementById('alert2Enabled');
-    const alert2MinutesInput = document.getElementById('alert2Minutes');
-    const alert2SecondsInput = document.getElementById('alert2Seconds');
-    const alert2BgInput = document.getElementById('alert2Bg');
-    const alert2TextInput = document.getElementById('alert2Text');
-
-    const presetNameInput = document.getElementById('presetName');
-    const presetSelect = document.getElementById('presetSelect');
-    const savePresetBtn = document.getElementById('savePresetBtn');
-    const loadPresetBtn = document.getElementById('loadPresetBtn');
-    const deletePresetBtn = document.getElementById('deletePresetBtn');
-
-    const howToUseBtn = document.getElementById('howToUseBtn');
-    const openDisplayBtn = document.getElementById('openDisplayBtn');
-    const resetDefaultsBtn = document.getElementById('resetDefaultsBtn');
-
-    function defaultSettings() {
-      return {
-        mode: 'duration',
-        durHours: '0',
-        durMinutes: '5',
-        durSeconds: '0',
-        targetTime: '',
-        bgColor: '#000000',
-        textColor: '#ffffff',
-        timerSize: 20,
-        fadeToBlackSeconds: 5,
-        backgroundImageDataUrl: '',
-        centerBlockEnabled: true,
-        showStatus: false,
-        messageText: '',
-        messageSize: 4,
-        alert1Enabled: false,
-        alert1Minutes: 10,
-        alert1Seconds: 0,
-        alert1Bg: '#880000',
-        alert1Text: '#ffffff',
-        alert2Enabled: false,
-        alert2Minutes: 5,
-        alert2Seconds: 0,
-        alert2Bg: '#ff0000',
-        alert2Text: '#ffffff'
-      };
-    }
+    // ---------------------------------------------------------------------
+    // Form <-> settings
+    // ---------------------------------------------------------------------
 
     function applySettingsToForm(s) {
-      if (s.mode === 'time') {
-        modeTimeRadio.checked = true;
-        modeDurationRadio.checked = false;
-      } else {
-        modeDurationRadio.checked = true;
-        modeTimeRadio.checked = false;
+      const active = document.activeElement;
+
+      if (active !== modeDurationRadio && active !== modeTimeRadio) {
+        modeTimeRadio.checked = s.mode === 'time';
+        modeDurationRadio.checked = s.mode !== 'time';
       }
-      updateModeVisibility();
 
-      durHoursInput.value = s.durHours;
-      durMinutesInput.value = s.durMinutes;
-      durSecondsInput.value = s.durSeconds;
-      targetTimeInput.value = s.targetTime;
+      settingInputs.forEach((el) => {
+        if (el === active) return;
+        const value = s[el.dataset.setting];
+        if (el.type === 'checkbox') el.checked = !!value;
+        else el.value = value ?? '';
+      });
 
-      bgColorInput.value = s.bgColor;
-      textColorInput.value = s.textColor;
-      timerSizeInput.value = s.timerSize;
-      fadeToBlackSecondsInput.value = s.fadeToBlackSeconds;
-      showStatusInput.checked = !!s.showStatus;
+      if (!overlayList.contains(active)) {
+        const incoming = overlaysJson(s.overlays || []);
+        if (incoming !== renderedOverlaysJson) renderOverlayCards(s.overlays || []);
+      }
 
-      bgImageDataUrlInput.value = s.backgroundImageDataUrl || '';
-      clearBgImageBtn.disabled = !bgImageDataUrlInput.value;
-      centerBlockEnabledInput.checked = !!s.centerBlockEnabled;
-
-      messageTextInput.value = s.messageText;
-      messageSizeInput.value = s.messageSize;
-
-      alert1EnabledInput.checked = !!s.alert1Enabled;
-      alert1MinutesInput.value = s.alert1Minutes;
-      alert1SecondsInput.value = s.alert1Seconds;
-      alert1BgInput.value = s.alert1Bg;
-      alert1TextInput.value = s.alert1Text;
-
-      alert2EnabledInput.checked = !!s.alert2Enabled;
-      alert2MinutesInput.value = s.alert2Minutes;
-      alert2SecondsInput.value = s.alert2Seconds;
-      alert2BgInput.value = s.alert2Bg;
-      alert2TextInput.value = s.alert2Text;
+      updateVisibility();
     }
 
-    function getCurrentSettingsFromForm() {
+    // ---------------------------------------------------------------------
+    // Custom text overlays
+    // ---------------------------------------------------------------------
+
+    const MAX_OVERLAYS = 8;
+    const overlayList = $('overlayList');
+    const overlayTemplate = $('overlayTemplate');
+    let renderedOverlaysJson = '';
+
+    const timeZoneOptions = (() => {
+      let zones = [];
+      try { zones = Intl.supportedValuesOf('timeZone'); } catch (_e) { /* older browsers */ }
+      if (!zones.includes('UTC')) zones.unshift('UTC');
+      const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      return [`<option value="">Local – this computer (${local})</option>`]
+        .concat(zones.map(z => `<option value="${z}">${z.replace(/_/g, ' ')}</option>`))
+        .join('');
+    })();
+
+    function defaultOverlay() {
       return {
-        mode: modeTimeRadio.checked ? 'time' : 'duration',
-        durHours: durHoursInput.value || '0',
-        durMinutes: durMinutesInput.value || '0',
-        durSeconds: durSecondsInput.value || '0',
-        targetTime: targetTimeInput.value || '',
-        bgColor: bgColorInput.value || '#000000',
-        textColor: textColorInput.value || '#ffffff',
-        timerSize: Number(timerSizeInput.value || '20'),
-        fadeToBlackSeconds: Math.max(0, Number(fadeToBlackSecondsInput.value || '5')),
-        backgroundImageDataUrl: bgImageDataUrlInput.value || '',
-        centerBlockEnabled: !!centerBlockEnabledInput.checked,
-        showStatus: !!showStatusInput.checked,
-        messageText: messageTextInput.value || '',
-        messageSize: Number(messageSizeInput.value || '4'),
-        alert1Enabled: !!alert1EnabledInput.checked,
-        alert1Minutes: Number(alert1MinutesInput.value || '0'),
-        alert1Seconds: Number(alert1SecondsInput.value || '0'),
-        alert1Bg: alert1BgInput.value || '#880000',
-        alert1Text: alert1TextInput.value || '#ffffff',
-        alert2Enabled: !!alert2EnabledInput.checked,
-        alert2Minutes: Number(alert2MinutesInput.value || '0'),
-        alert2Seconds: Number(alert2SecondsInput.value || '0'),
-        alert2Bg: alert2BgInput.value || '#ff0000',
-        alert2Text: alert2TextInput.value || '#ffffff'
+        enabled: true,
+        text: '',
+        position: 'top-left',
+        offsetX: 50,
+        offsetY: 50,
+        margin: 3,
+        size: 4,
+        useTextColor: true,
+        color: '#ffffff',
+        bold: false,
+        italic: false,
+        showClock: false,
+        clockTimeZone: '',
+        clockFormat: '24h',
+        clockSeconds: false,
+        clockSize: 4,
+        clockSameLine: false
       };
+    }
+
+    function overlaysJson(list) {
+      return JSON.stringify(list.map(o => Object.assign(defaultOverlay(), o)));
+    }
+
+    function renderOverlayCards(overlays) {
+      overlayList.innerHTML = '';
+      overlays.forEach((o, idx) => {
+        const card = overlayTemplate.content.firstElementChild.cloneNode(true);
+        card.querySelector('.overlay-title').textContent = `Text ${idx + 1}`;
+        card.querySelector('.tz-select').innerHTML = timeZoneOptions;
+
+        card.querySelectorAll('[data-o]').forEach(el => {
+          const value = Object.assign(defaultOverlay(), o)[el.dataset.o];
+          if (el.type === 'checkbox') el.checked = !!value;
+          else el.value = value ?? '';
+          // Keep an unknown time zone selectable rather than silently switching to local time.
+          if (el.dataset.o === 'clockTimeZone' && value && el.value !== value) {
+            el.insertAdjacentHTML('beforeend', `<option value="${value}">${value}</option>`);
+            el.value = value;
+          }
+          const live = el.tagName === 'TEXTAREA' || ['text', 'range', 'color', 'number'].includes(el.type);
+          el.addEventListener(live ? 'input' : 'change', scheduleSave);
+        });
+
+        card.querySelector('.remove-overlay').addEventListener('click', () => {
+          const list = readOverlaysFromForm();
+          list.splice(idx, 1);
+          renderOverlayCards(list);
+          scheduleSave();
+        });
+
+        overlayList.appendChild(card);
+      });
+      renderedOverlaysJson = overlaysJson(overlays);
+      $('addOverlayBtn').disabled = overlays.length >= MAX_OVERLAYS;
+      updateOverlayCardVisibility();
+    }
+
+    function readOverlaysFromForm() {
+      return Array.from(overlayList.children).map(card => {
+        const o = {};
+        card.querySelectorAll('[data-o]').forEach(el => {
+          const key = el.dataset.o;
+          if (el.type === 'checkbox') o[key] = el.checked;
+          else if (el.type === 'number' || el.type === 'range') o[key] = el.value === '' ? 0 : Number(el.value);
+          else o[key] = el.value;
+        });
+        return o;
+      });
+    }
+
+    function updateOverlayCardVisibility() {
+      Array.from(overlayList.children).forEach(card => {
+        const get = key => card.querySelector(`[data-o="${key}"]`);
+        const pos = get('position').value;
+        card.querySelector('.custom-pos').style.display = pos === 'custom' ? 'flex' : 'none';
+        card.querySelector('.edge-distance').style.display =
+          ['custom', 'above-timer', 'below-timer'].includes(pos) ? 'none' : 'flex';
+        card.querySelector('.colour-row').style.display = get('useTextColor').checked ? 'none' : '';
+        card.querySelector('.clock-options').style.display = get('showClock').checked ? 'flex' : 'none';
+      });
+    }
+
+    $('addOverlayBtn').addEventListener('click', () => {
+      const list = readOverlaysFromForm();
+      if (list.length >= MAX_OVERLAYS) return;
+      list.push(defaultOverlay());
+      renderOverlayCards(list);
+      overlayList.lastElementChild.querySelector('textarea').focus();
+      scheduleSave();
+    });
+
+    function getSettingsFromForm() {
+      const s = { mode: modeTimeRadio.checked ? 'time' : 'duration' };
+      settingInputs.forEach((el) => {
+        const key = el.dataset.setting;
+        if (el.type === 'checkbox') s[key] = el.checked;
+        else if (el.type === 'number' || el.type === 'range') s[key] = el.value === '' ? 0 : Number(el.value);
+        else s[key] = el.value;
+      });
+      ['durHours', 'durMinutes', 'durSeconds'].forEach((k) => { s[k] = String(s[k]); });
+      s.fadeToBlackSeconds = Math.max(0, s.fadeToBlackSeconds);
+      s.overlays = readOverlaysFromForm();
+      renderedOverlaysJson = overlaysJson(s.overlays);
+      return s;
+    }
+
+    function updateVisibility() {
+      const timeMode = modeTimeRadio.checked;
+      $('timeRow').style.display = timeMode ? 'flex' : 'none';
+      $('durationRow').style.display = timeMode ? 'none' : 'flex';
+
+      $('fontCustomRow').style.display = $('fontFamily').value === 'custom' ? '' : 'none';
+      $('subMessageColorRow').style.display = $('subMessageUseTextColor').checked ? 'none' : '';
+      $('messageColorRow').style.display = $('messageUseTextColor').checked ? 'none' : '';
+      $('fadeDelayRow').style.display = $('fadeTo').value === 'none' ? 'none' : '';
+      updateOverlayCardVisibility();
+
+      const pos = $('logoPosition').value;
+      $('logoCustomRow').style.display = pos === 'custom' ? 'flex' : 'none';
+      $('logoMarginRow').style.display = /^(top|bottom|middle)-(left|right)$|^(top|bottom)-center$/.test(pos) ? 'flex' : 'none';
+
+      const read = (key) => settingInputs.find((el) => el.dataset.setting === key).value;
+      $('logoSizeValue').textContent = `${read('logoSize')}%`;
+      $('logoOpacityValue').textContent = `${read('logoOpacity')}%`;
+      $('logoOffsetXValue').textContent = `${read('logoOffsetX')}%`;
+      $('logoOffsetYValue').textContent = `${read('logoOffsetY')}%`;
+
+      updateThumb($('bgImageThumb'), $('backgroundImageUrl').value, $('clearBgImageBtn'));
+      updateThumb($('logoThumb'), $('logoUrl').value, $('clearLogoBtn'));
+    }
+
+    function updateThumb(img, url, clearBtn) {
+      if (url) {
+        if (img.getAttribute('src') !== url) img.src = url;
+        img.style.display = '';
+      } else {
+        img.removeAttribute('src');
+        img.style.display = 'none';
+      }
+      clearBtn.disabled = !url;
+    }
+
+    let saveTimeout = null;
+    function scheduleSave() {
+      updateVisibility();
+      if (saveTimeout) clearTimeout(saveTimeout);
+      saveTimeout = setTimeout(saveSettings, 150);
     }
 
     async function saveSettings() {
-      const s = getCurrentSettingsFromForm();
+      saveTimeout = null;
       try {
         await fetch('/api/settings', {
-          method: 'POST',
+          method: 'PATCH',
           headers: API_HEADERS,
-          body: JSON.stringify({ settings: s })
+          body: JSON.stringify({ settings: getSettingsFromForm() })
         });
       } catch (e) {
         console.error('Failed to save settings', e);
       }
     }
 
-    async function loadSettings() {
-      let s = defaultSettings();
-      try {
-        const res = await fetch('/api/settings');
-        if (res.ok) {
-          const data = await res.json();
-          if (data && data.settings) {
-            s = Object.assign(defaultSettings(), data.settings);
-          }
-        }
-      } catch (e) {
-        console.error('Failed to load settings', e);
-      }
-      applySettingsToForm(s);
-    }
-
     async function resetSettingsToDefaults() {
-      const s = defaultSettings();
-      applySettingsToForm(s);
+      if (!confirm('Reset all settings to their defaults? Presets are kept.')) return;
       try {
         await fetch('/api/settings', {
           method: 'POST',
           headers: API_HEADERS,
-          body: JSON.stringify({ settings: s })
+          body: JSON.stringify({ settings: {} })
         });
       } catch (e) {
         console.error('Failed to reset settings to defaults', e);
       }
     }
 
-    function updateModeVisibility() {
-      const mode = modeTimeRadio.checked ? 'time' : 'duration';
-      if (mode === 'time') {
-        timeRow.style.display = 'flex';
-        durationRow.style.display = 'none';
-      } else {
-        timeRow.style.display = 'none';
-        durationRow.style.display = 'flex';
-      }
+    // ---------------------------------------------------------------------
+    // Images
+    // ---------------------------------------------------------------------
+
+    async function uploadImage(file) {
+      const res = await fetch('/api/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': file.type },
+        body: file
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Upload failed (${res.status})`);
+      return data.url;
     }
 
+    function wireImagePicker(fileInput, urlInput, clearBtn, onUploaded) {
+      fileInput.addEventListener('change', async () => {
+        const file = fileInput.files && fileInput.files[0];
+        if (!file) return;
+        try {
+          urlInput.value = await uploadImage(file);
+          if (onUploaded) onUploaded();
+          scheduleSave();
+        } catch (e) {
+          alert(e.message);
+        }
+        fileInput.value = '';
+      });
+      clearBtn.addEventListener('click', () => {
+        urlInput.value = '';
+        scheduleSave();
+      });
+    }
+
+    wireImagePicker($('bgImageFile'), $('backgroundImageUrl'), $('clearBgImageBtn'));
+    wireImagePicker($('logoFile'), $('logoUrl'), $('clearLogoBtn'), () => {
+      settingInputs.find((el) => el.dataset.setting === 'logoEnabled').checked = true;
+    });
+
+    // ---------------------------------------------------------------------
     // Presets
+    // ---------------------------------------------------------------------
+
     function loadPresetsIntoSelect() {
+      const selected = presetSelect.value;
       presetSelect.innerHTML = '<option value="">(none)</option>';
       presetsCache.forEach((p, idx) => {
         const opt = document.createElement('option');
@@ -536,6 +987,7 @@
         opt.textContent = p.name;
         presetSelect.appendChild(opt);
       });
+      if (presetsCache[Number(selected)]) presetSelect.value = selected;
     }
 
     async function refreshPresetsFromServer() {
@@ -563,13 +1015,16 @@
       }
     }
 
+    const presetNameInput = $('presetName');
+    const presetSelect = $('presetSelect');
+
     async function savePreset() {
       const name = presetNameInput.value.trim();
       if (!name) {
         alert('Please enter a preset name.');
         return;
       }
-      const current = getCurrentSettingsFromForm();
+      const current = Object.assign({}, currentSettings, getSettingsFromForm());
       const existingIndex = presetsCache.findIndex(p => p.name === name);
       if (existingIndex >= 0) {
         presetsCache[existingIndex].settings = current;
@@ -582,90 +1037,135 @@
     }
 
     async function loadPreset() {
-      const idx = presetSelect.value;
-      if (idx === '') return;
-      const p = presetsCache[Number(idx)];
-      if (!p) return;
-      applySettingsToForm(Object.assign(defaultSettings(), p.settings));
-      await saveSettings();
+      const p = presetsCache[Number(presetSelect.value)];
+      if (!p || presetSelect.value === '') return;
+      await fetch('/api/presets/load', {
+        method: 'POST',
+        headers: API_HEADERS,
+        body: JSON.stringify({ name: p.name })
+      });
     }
 
     async function deletePreset() {
-      const idx = presetSelect.value;
-      if (idx === '') return;
-      const p = presetsCache[Number(idx)];
-      if (!p) return;
+      const p = presetsCache[Number(presetSelect.value)];
+      if (!p || presetSelect.value === '') return;
       if (!confirm(`Delete preset "${p.name}"?`)) return;
-      presetsCache.splice(Number(idx), 1);
+      presetsCache.splice(Number(presetSelect.value), 1);
       await persistPresets();
       loadPresetsIntoSelect();
     }
 
-    // Event wiring
-    [
-      modeDurationRadio, modeTimeRadio,
-      durHoursInput, durMinutesInput, durSecondsInput,
-      targetTimeInput,
-      bgColorInput, textColorInput, timerSizeInput, fadeToBlackSecondsInput, centerBlockEnabledInput, showStatusInput,
-      messageTextInput, messageSizeInput,
-      alert1EnabledInput, alert1MinutesInput, alert1SecondsInput,
-      alert1BgInput, alert1TextInput,
-      alert2EnabledInput, alert2MinutesInput, alert2SecondsInput,
-      alert2BgInput, alert2TextInput
-    ].forEach(el => {
-      el.addEventListener('change', () => {
-        if (el === modeDurationRadio || el === modeTimeRadio) {
-          updateModeVisibility();
-        }
-        saveSettings();
+    // ---------------------------------------------------------------------
+    // Live controls
+    // ---------------------------------------------------------------------
+
+    const STATE_LABELS = { idle: 'Idle', running: 'Running', paused: 'Paused', stopped: 'Stopped', finished: 'Finished' };
+
+    function formatTime(ms) {
+      const total = Math.floor(Math.max(ms, 0) / 1000);
+      const pad = n => String(n).padStart(2, '0');
+      return `${pad(Math.floor(total / 3600))}:${pad(Math.floor((total % 3600) / 60))}:${pad(total % 60)}`;
+    }
+
+    function renderReadout() {
+      if (!timer) return;
+      const text = timer.state === 'running'
+        ? formatTime(timer.endsAt - (Date.now() + clockOffset))
+        : timer.display;
+      $('readout').textContent = text;
+      $('stateLabel').textContent = STATE_LABELS[timer.state] || '';
+    }
+    setInterval(renderReadout, 200);
+
+    document.querySelectorAll('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        fetch('/api/action', {
+          method: 'POST',
+          headers: API_HEADERS,
+          body: JSON.stringify({ action: btn.dataset.action, seconds: Number(btn.dataset.seconds) || undefined })
+        }).catch((e) => console.error('Failed to send action', e));
       });
-      if (el.tagName === 'INPUT' && el.type === 'text') {
-        el.addEventListener('input', saveSettings);
+    });
+
+    // ---------------------------------------------------------------------
+    // Preview + OBS
+    // ---------------------------------------------------------------------
+
+    const previewFrame = $('previewFrame');
+    const previewIframe = $('previewIframe');
+    new ResizeObserver(() => {
+      previewIframe.style.transform = `scale(${previewFrame.clientWidth / 1920})`;
+    }).observe(previewFrame);
+
+    $('previewAsObs').addEventListener('change', (e) => {
+      previewIframe.src = e.target.checked ? '/obs?preview=1' : '/display?preview=1';
+    });
+
+    const obsUrl = `${window.location.origin}/obs`;
+    $('obsUrl').textContent = obsUrl;
+    $('dockUrl').textContent = `${window.location.origin}/`;
+    $('copyObsUrlBtn').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(obsUrl);
+        $('copyObsUrlBtn').textContent = 'Copied';
+        setTimeout(() => { $('copyObsUrlBtn').textContent = 'Copy'; }, 1500);
+      } catch (_e) {
+        prompt('Copy this URL:', obsUrl);
       }
     });
 
-    savePresetBtn.addEventListener('click', savePreset);
-    loadPresetBtn.addEventListener('click', loadPreset);
-    deletePresetBtn.addEventListener('click', deletePreset);
+    // ---------------------------------------------------------------------
+    // Live sync with the server
+    // ---------------------------------------------------------------------
 
-    openDisplayBtn.addEventListener('click', () => {
-      // Make sure latest settings are saved before opening display
-      saveSettings();
-      window.open('/display', '_blank');
+    function connectSocket() {
+      const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
+      const socket = new WebSocket(`${protocol}://${window.location.host}/control`);
+
+      socket.addEventListener('open', () => {
+        $('connection').textContent = '';
+        $('connection').classList.remove('offline');
+      });
+      socket.addEventListener('message', (event) => {
+        let data;
+        try { data = JSON.parse(event.data); } catch (_e) { return; }
+        if (data.type === 'settings' && data.settings) {
+          currentSettings = data.settings;
+          // Don't overwrite the form while local edits are waiting to be saved.
+          if (!saveTimeout) applySettingsToForm(data.settings);
+        } else if (data.type === 'timer' && data.timer) {
+          timer = data.timer;
+          clockOffset = timer.serverNow - Date.now();
+          renderReadout();
+        } else if (data.type === 'presets') {
+          refreshPresetsFromServer();
+        }
+      });
+      socket.addEventListener('close', () => {
+        $('connection').textContent = '(disconnected from server – retrying…)';
+        $('connection').classList.add('offline');
+        setTimeout(connectSocket, 2000);
+      });
+      socket.addEventListener('error', () => socket.close());
+    }
+
+    // ---------------------------------------------------------------------
+    // Event wiring
+    // ---------------------------------------------------------------------
+
+    [modeDurationRadio, modeTimeRadio, ...settingInputs].forEach((el) => {
+      const live = el.tagName === 'TEXTAREA' || ['text', 'range', 'color', 'number'].includes(el.type);
+      el.addEventListener(live ? 'input' : 'change', scheduleSave);
     });
 
-    howToUseBtn.addEventListener('click', () => {
-      // Make sure latest settings are saved before opening display
-      saveSettings();
-      window.location.replace('/help');
-    });
+    $('savePresetBtn').addEventListener('click', savePreset);
+    $('loadPresetBtn').addEventListener('click', loadPreset);
+    $('deletePresetBtn').addEventListener('click', deletePreset);
+    $('resetDefaultsBtn').addEventListener('click', resetSettingsToDefaults);
+    $('openDisplayBtn').addEventListener('click', () => window.open('/display', '_blank'));
+    $('howToUseBtn').addEventListener('click', () => { window.location.href = '/help'; });
 
-    resetDefaultsBtn.addEventListener('click', resetSettingsToDefaults);
-
-    bgImageFileInput.addEventListener('change', () => {
-      const file = bgImageFileInput.files && bgImageFileInput.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        bgImageDataUrlInput.value = reader.result;
-        clearBgImageBtn.disabled = !bgImageDataUrlInput.value;
-        saveSettings();
-      };
-      reader.readAsDataURL(file);
-    });
-
-    clearBgImageBtn.addEventListener('click', () => {
-      bgImageDataUrlInput.value = '';
-      bgImageFileInput.value = '';
-      clearBgImageBtn.disabled = true;
-      saveSettings();
-    });
-
-    // Init
-    (async () => {
-      await loadSettings();
-      await refreshPresetsFromServer();
-    })();
+    connectSocket();
   </script>
 </body>
 

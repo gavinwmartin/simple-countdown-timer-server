@@ -10,6 +10,10 @@
       padding: 0;
       height: 100%;
       width: 100%;
+      overflow: hidden;
+    }
+
+    body {
       background: #000;
       color: #fff;
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -28,6 +32,7 @@
       font-size: 12px;
       color: #aaa;
       user-select: none;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     }
 
     .top-bar .buttons {
@@ -49,32 +54,50 @@
       background: #555;
     }
 
-    .content {
+    .connection.offline {
+      color: #f66;
+    }
+
+    .stage {
+      position: relative;
       flex: 1;
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 10px;
+      min-height: 0;
     }
 
     .display-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
       text-align: center;
       padding: 10px 20px;
       border-radius: 8px;
       background-color: #000;
-      transition: background-color 0.4s ease;
+      transition: background-color 0.4s ease, opacity 0.4s ease;
+    }
+
+    .message,
+    .sub-message {
+      font-size: 4vh;
+      white-space: pre-line;
+      line-height: 1.2;
+      transition: color 0.4s ease, opacity 0.4s ease;
     }
 
     .message {
-      font-size: 4vh;
       margin-bottom: 10px;
-      transition: opacity 0.4s ease;
     }
 
     .display {
       font-size: 20vh;
       font-weight: 600;
+      line-height: 1.1;
       letter-spacing: 0.08em;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
       transition: color 0.4s ease, opacity 0.4s ease;
       user-select: none;
       -webkit-user-select: none;
@@ -87,34 +110,114 @@
       transition: opacity 2s ease;
     }
 
-    /* GLOBAL FADE-TO-BLACK */
-    body.fade-out {
+    .logo {
+      display: none;
+      max-width: none;
+      height: auto;
+      transition: opacity 0.4s ease;
+      pointer-events: none;
+    }
+
+    .logo.floating {
+      position: absolute;
+    }
+
+    .logo.inline-above {
+      margin-bottom: 1vh;
+    }
+
+    .logo.inline-below {
+      margin-top: 1vh;
+    }
+
+    /* Custom text overlays */
+    .anchor {
+      position: absolute;
+      display: flex;
+      flex-direction: column;
+      gap: 1vh;
+      pointer-events: none;
+      max-width: 50%;
+    }
+    .anchor.top-left      { top: 0; left: 0; align-items: flex-start; text-align: left; }
+    .anchor.top-center    { top: 0; left: 50%; transform: translateX(-50%); align-items: center; text-align: center; }
+    .anchor.top-right     { top: 0; right: 0; align-items: flex-end; text-align: right; }
+    .anchor.middle-left   { top: 50%; left: 0; transform: translateY(-50%); align-items: flex-start; text-align: left; }
+    .anchor.middle-right  { top: 50%; right: 0; transform: translateY(-50%); align-items: flex-end; text-align: right; }
+    .anchor.bottom-left   { bottom: 0; left: 0; align-items: flex-start; text-align: left; }
+    .anchor.bottom-center { bottom: 0; left: 50%; transform: translateX(-50%); align-items: center; text-align: center; }
+    .anchor.bottom-right  { bottom: 0; right: 0; align-items: flex-end; text-align: right; }
+
+    .inline-overlays {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1vh;
+    }
+    .inline-overlays:empty {
+      display: none;
+    }
+    #inlineAbove { margin-bottom: 1vh; }
+    #inlineBelow { margin-top: 1vh; }
+
+    .overlay {
+      white-space: pre-line;
+      line-height: 1.2;
+      transition: color 0.4s ease, opacity 0.4s ease;
+    }
+    .overlay.custom {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      text-align: center;
+      white-space: pre;
+    }
+    .overlay .clock {
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .overlay .clock.new-line {
+      display: block;
+    }
+
+    /* FADE OUT AFTER FINISH (to the background colour, or to black) */
+    body.fade-black {
       background-color: #000 !important;
       background-image: none !important;
     }
     body.fade-out .display,
     body.fade-out .message,
-    body.fade-out .status {
-      opacity: 0;
+    body.fade-out .sub-message,
+    body.fade-out .status,
+    body.fade-out .overlay,
+    body.fade-out .logo {
+      opacity: 0 !important;
     }
     body.fade-out .display-wrapper {
-      background-color: #000 !important;
+      background-color: transparent !important;
     }
 
-    /* Hide cursor when idle */
+    /* OBS browser source with transparent background */
+    body.obs-transparent,
+    body.obs-transparent.fade-out {
+      background-color: transparent !important;
+      background-image: none !important;
+    }
+
     body.hide-cursor {
       cursor: none;
     }
 
-    /* Hide top bar when in page fullscreen */
-    body.fullscreen-active .top-bar {
+    body.fullscreen-active .top-bar,
+    body.clean .top-bar,
+    body.obs .top-bar,
+    body.preview .top-bar {
       display: none;
     }
   </style>
 </head>
 <body>
   <div class="top-bar">
-    <div>Countdown Display</div>
+    <div>Countdown Display <span class="connection" id="connection"></span></div>
     <div class="buttons">
       <button id="settingsBtn">Settings</button>
       <button id="startBtn">Start</button>
@@ -124,33 +227,65 @@
     </div>
   </div>
 
-  <div class="content">
+  <div class="stage" id="stage">
     <div class="display-wrapper" id="displayWrapper">
+      <div class="inline-overlays" id="inlineAbove"></div>
       <div class="message" id="message"></div>
       <div class="display" id="display">00:00:00</div>
+      <div class="sub-message" id="subMessage"></div>
+      <div class="inline-overlays" id="inlineBelow"></div>
       <div class="status" id="status">Idle</div>
     </div>
+    <div class="anchor top-left"></div>
+    <div class="anchor top-center"></div>
+    <div class="anchor top-right"></div>
+    <div class="anchor middle-left"></div>
+    <div class="anchor middle-right"></div>
+    <div class="anchor bottom-left"></div>
+    <div class="anchor bottom-center"></div>
+    <div class="anchor bottom-right"></div>
+    <img class="logo" id="logo" alt="" />
   </div>
 
   <script>
+    const stageEl = document.getElementById('stage');
     const displayWrapper = document.getElementById('displayWrapper');
     const displayEl = document.getElementById('display');
     const messageEl = document.getElementById('message');
-    const statusEl  = document.getElementById('status');
+    const subMessageEl = document.getElementById('subMessage');
+    const statusEl = document.getElementById('status');
+    const logoEl = document.getElementById('logo');
+    const connectionEl = document.getElementById('connection');
 
-    const settingsBtn  = document.getElementById('settingsBtn');
-    const startBtn  = document.getElementById('startBtn');
-    const pauseBtn  = document.getElementById('pauseBtn');
-    const resetBtn  = document.getElementById('resetBtn');
-    const fullscreenBtn = document.getElementById('fullscreenBtn');
+    const params = new URLSearchParams(window.location.search);
+    const isObs = window.location.pathname.startsWith('/obs') || params.has('obs') || !!window.obsstudio;
+    const isPreview = params.has('preview');
 
-    let currentSettings   = null;
-    let targetTimestamp   = null;
-    let remainingMs       = 0;
-    let intervalId        = null;
-    let isRunning         = false;
-    let wasStarted        = false;
-    let fadeTimeout       = null;
+    document.body.classList.toggle('obs', isObs);
+    document.body.classList.toggle('preview', isPreview);
+
+    const FONT_STACKS = {
+      system: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+      arial: 'Arial, Helvetica, sans-serif',
+      verdana: 'Verdana, Geneva, sans-serif',
+      trebuchet: '"Trebuchet MS", sans-serif',
+      georgia: 'Georgia, "Times New Roman", serif',
+      times: '"Times New Roman", Times, serif',
+      impact: 'Impact, "Arial Black", sans-serif',
+      mono: 'Consolas, "Courier New", monospace',
+    };
+
+    const STATUS_LABELS = {
+      idle: 'Idle',
+      running: 'Running',
+      paused: 'Paused',
+      stopped: 'Stopped',
+      finished: 'Finished',
+    };
+
+    let settings = null;
+    let timer = { state: 'idle' };
+    let clockOffset = 0;
 
     // Hide cursor after 5s
     let cursorTimeout = null;
@@ -161,71 +296,173 @@
         document.body.classList.add('hide-cursor');
       }, 5000);
     }
-    ['mousemove','mousedown','keydown','touchstart'].forEach(ev => {
+    ['mousemove', 'mousedown', 'keydown', 'touchstart'].forEach(ev => {
       document.addEventListener(ev, resetCursorHideTimer, { passive: true });
     });
     resetCursorHideTimer();
 
-    function defaultSettings() {
-      return {
-        mode: 'duration',
-        durHours: '0',
-        durMinutes: '5',
-        durSeconds: '0',
-        targetTime: '',
-        bgColor: '#000000',
-        textColor: '#ffffff',
-        timerSize: 20,
-        fadeToBlackSeconds: 5,
-        backgroundImageDataUrl: '',
-        centerBlockEnabled: true,
-        showStatus: false,
-        messageText: '',
-        messageSize: 4,
-        alert1Enabled: false,
-        alert1Minutes: 10,
-        alert1Seconds: 0,
-        alert1Bg: '#880000',
-        alert1Text: '#ffffff',
-        alert2Enabled: false,
-        alert2Minutes: 5,
-        alert2Seconds: 0,
-        alert2Bg: '#ff0000',
-        alert2Text: '#ffffff'
-      };
+    function fontStack(s) {
+      if (s.fontFamily === 'custom' && s.fontCustom) {
+        return `"${s.fontCustom.replace(/"/g, '')}", ${FONT_STACKS.system}`;
+      }
+      return FONT_STACKS[s.fontFamily] || FONT_STACKS.system;
     }
 
-    async function loadSettings() {
-      let s = defaultSettings();
+    function placeLogo(s) {
+      const show = s.logoEnabled && s.logoUrl;
+      logoEl.className = 'logo';
+      logoEl.removeAttribute('style');
+      if (!show) {
+        logoEl.removeAttribute('src');
+        return;
+      }
+
+      if (logoEl.getAttribute('src') !== s.logoUrl) logoEl.src = s.logoUrl;
+      logoEl.style.display = 'block';
+      logoEl.style.width = `${Number(s.logoSize) || 20}vw`;
+      logoEl.style.opacity = Math.min(Math.max(Number(s.logoOpacity), 0), 100) / 100;
+
+      const pos = s.logoPosition || 'above-timer';
+      if (pos === 'above-timer') {
+        logoEl.classList.add('inline-above');
+        displayWrapper.insertBefore(logoEl, displayWrapper.firstChild);
+        return;
+      }
+      if (pos === 'below-timer') {
+        logoEl.classList.add('inline-below');
+        displayWrapper.insertBefore(logoEl, statusEl);
+        return;
+      }
+
+      logoEl.classList.add('floating');
+      stageEl.appendChild(logoEl);
+
+      const margin = `${Number(s.logoMargin) || 0}vh`;
+      if (pos === 'custom') {
+        logoEl.style.left = `${Number(s.logoOffsetX)}%`;
+        logoEl.style.top = `${Number(s.logoOffsetY)}%`;
+        logoEl.style.transform = 'translate(-50%, -50%)';
+        return;
+      }
+
+      const [vertical, horizontal] = pos.split('-');
+      const transforms = [];
+      if (vertical === 'top') logoEl.style.top = margin;
+      else if (vertical === 'bottom') logoEl.style.bottom = margin;
+      else { logoEl.style.top = '50%'; transforms.push('translateY(-50%)'); }
+
+      if (horizontal === 'left') logoEl.style.left = margin;
+      else if (horizontal === 'right') logoEl.style.right = margin;
+      else { logoEl.style.left = '50%'; transforms.push('translateX(-50%)'); }
+
+      logoEl.style.transform = transforms.join(' ');
+    }
+
+    // Rendered custom text items: { config, el, textEl, clockEl, formatter, lastClock }
+    let overlayItems = [];
+
+    function clockFormatter(o) {
+      const options = {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: o.clockSeconds ? '2-digit' : undefined,
+        hour12: o.clockFormat === '12h',
+      };
       try {
-        const res = await fetch('/api/settings');
-        if (res.ok) {
-          const data = await res.json();
-          if (data && data.settings) {
-            s = Object.assign(defaultSettings(), data.settings);
+        return new Intl.DateTimeFormat('en-GB', { ...options, timeZone: o.clockTimeZone || undefined });
+      } catch (_err) {
+        return new Intl.DateTimeFormat('en-GB', options);
+      }
+    }
+
+    function buildOverlays(s) {
+      overlayItems.forEach(item => item.el.remove());
+      overlayItems = [];
+
+      (s.overlays || []).forEach(o => {
+        if (!o.enabled || (!o.text && !o.showClock)) return;
+
+        const el = document.createElement('div');
+        el.className = 'overlay';
+        el.style.fontSize = `${Number(o.size) || 4}vh`;
+        el.style.fontWeight = o.bold ? '700' : '400';
+        el.style.fontStyle = o.italic ? 'italic' : 'normal';
+
+        const textEl = document.createElement('span');
+        textEl.textContent = o.text || '';
+        el.appendChild(textEl);
+
+        let clockEl = null;
+        if (o.showClock) {
+          clockEl = document.createElement('span');
+          clockEl.className = 'clock';
+          clockEl.style.fontSize = `${Number(o.clockSize) || 4}vh`;
+          if (o.clockSameLine && o.text) {
+            el.appendChild(document.createTextNode(' '));
+          } else {
+            clockEl.classList.add('new-line');
+          }
+          el.appendChild(clockEl);
+        }
+
+        const pos = o.position || 'top-left';
+        if (pos === 'above-timer') {
+          document.getElementById('inlineAbove').appendChild(el);
+        } else if (pos === 'below-timer') {
+          document.getElementById('inlineBelow').appendChild(el);
+        } else if (pos === 'custom') {
+          el.classList.add('custom');
+          el.style.left = `${Number(o.offsetX)}%`;
+          el.style.top = `${Number(o.offsetY)}%`;
+          stageEl.appendChild(el);
+        } else {
+          const anchor = stageEl.querySelector(`.anchor.${pos}`) || stageEl.querySelector('.anchor.top-left');
+          const margin = `${Math.max(Number(o.margin) || 0, 0)}vh`;
+          el.dataset.margin = margin;
+          if (anchor.classList.contains('top-left') || anchor.classList.contains('middle-left') || anchor.classList.contains('bottom-left')) {
+            el.style.marginLeft = margin;
+          } else if (anchor.classList.contains('top-right') || anchor.classList.contains('middle-right') || anchor.classList.contains('bottom-right')) {
+            el.style.marginRight = margin;
+          }
+          anchor.appendChild(el);
+        }
+
+        overlayItems.push({ config: o, el, clockEl, formatter: o.showClock ? clockFormatter(o) : null, lastClock: '' });
+      });
+
+      // Stacked items share a corner: the item nearest the top/bottom edge sets the vertical distance.
+      document.querySelectorAll('.anchor').forEach(anchor => {
+        anchor.style.paddingTop = '';
+        anchor.style.paddingBottom = '';
+        if (/\btop-/.test(anchor.className) && anchor.firstElementChild) {
+          anchor.style.paddingTop = anchor.firstElementChild.dataset.margin;
+        } else if (/\bbottom-/.test(anchor.className) && anchor.lastElementChild) {
+          anchor.style.paddingBottom = anchor.lastElementChild.dataset.margin;
+        }
+      });
+    }
+
+    function renderOverlays(textColour) {
+      const now = new Date(Date.now() + clockOffset);
+      overlayItems.forEach(item => {
+        item.el.style.color = item.config.useTextColor ? textColour : item.config.color;
+        if (item.clockEl) {
+          const text = item.formatter.format(now);
+          if (text !== item.lastClock) {
+            item.clockEl.textContent = text;
+            item.lastClock = text;
           }
         }
-      } catch (err) {
-        console.warn('Failed to load settings from server, using defaults', err);
-      }
-      currentSettings = s;
-      applySettingsToDisplay();
-      updateDisplayFromSettingsInitial();
+      });
     }
 
-    function applySettingsToDisplay() {
-      if (!currentSettings) return;
+    function applySettings(s) {
+      settings = s;
+      const transparent = isObs && s.obsTransparent;
+      document.body.classList.toggle('obs-transparent', transparent);
 
-      // Base background + image
-      document.body.style.backgroundColor = currentSettings.bgColor;
-      if (currentSettings.centerBlockEnabled) {
-        displayWrapper.style.backgroundColor = currentSettings.bgColor;
-      } else {
-        displayWrapper.style.backgroundColor = 'transparent';
-      }
-
-      if (currentSettings.backgroundImageDataUrl) {
-        document.body.style.backgroundImage = `url(${currentSettings.backgroundImageDataUrl})`;
+      if (s.backgroundImageUrl && !transparent) {
+        document.body.style.backgroundImage = `url("${s.backgroundImageUrl}")`;
         document.body.style.backgroundSize = 'cover';
         document.body.style.backgroundPosition = 'center center';
         document.body.style.backgroundRepeat = 'no-repeat';
@@ -233,345 +470,215 @@
         document.body.style.backgroundImage = '';
       }
 
-      // Base text colours
-      displayEl.style.color = currentSettings.textColor;
-      messageEl.style.color = currentSettings.textColor;
-      statusEl.style.color = currentSettings.textColor;
+      stageEl.style.fontFamily = fontStack(s);
 
-      displayEl.style.fontSize = (currentSettings.timerSize || 20) + 'vh';
-      messageEl.style.fontSize = (currentSettings.messageSize || 4) + 'vh';
+      displayEl.style.fontSize = (Number(s.timerSize) || 20) + 'vh';
+      displayEl.style.fontWeight = s.timerBold ? '600' : '400';
+      messageEl.style.fontSize = (Number(s.messageSize) || 4) + 'vh';
+      messageEl.style.fontWeight = s.messageBold ? '700' : '400';
+      messageEl.style.fontStyle = s.messageItalic ? 'italic' : 'normal';
 
-      if (currentSettings.messageText) {
-        messageEl.textContent = currentSettings.messageText;
-        messageEl.style.display = 'block';
-      } else {
-        messageEl.textContent = '';
-        messageEl.style.display = 'none';
-      }
+      messageEl.textContent = s.messageText || '';
+      messageEl.style.display = s.messageText ? 'block' : 'none';
 
-      statusEl.style.display = currentSettings.showStatus ? 'block' : 'none';
-    }
+      subMessageEl.textContent = s.subMessageText || '';
+      subMessageEl.style.display = s.subMessageText ? 'block' : 'none';
+      subMessageEl.style.fontSize = (Number(s.subMessageSize) || 4) + 'vh';
+      subMessageEl.style.fontWeight = s.subMessageBold ? '700' : '400';
+      subMessageEl.style.fontStyle = s.subMessageItalic ? 'italic' : 'normal';
+      subMessageEl.style.marginTop = (Number(s.subMessageGap) || 0) + 'vh';
 
-    // Apply alert colours based on remaining time
-    function applyAlertColours(msRemaining) {
-      if (!currentSettings) return;
+      statusEl.style.display = s.showStatus ? 'block' : 'none';
 
-      const baseBg = currentSettings.bgColor;
-      const baseText = currentSettings.textColor;
-
-      let bg   = baseBg;
-      let text = baseText;
-
-      const secRemaining = Math.floor(msRemaining / 1000);
-
-      const t1 = Number(currentSettings.alert1Minutes) * 60 +
-                 Number(currentSettings.alert1Seconds);
-      const t2 = Number(currentSettings.alert2Minutes) * 60 +
-                 Number(currentSettings.alert2Seconds);
-
-      if (currentSettings.alert2Enabled && t2 > 0 && secRemaining <= t2) {
-        bg = currentSettings.alert2Bg;
-        text = currentSettings.alert2Text;
-      } else if (currentSettings.alert1Enabled && t1 > 0 && secRemaining <= t1) {
-        bg = currentSettings.alert1Bg;
-        text = currentSettings.alert1Text;
-      }
-
-      // Apply colours (doesn't touch backgroundImage)
-      document.body.style.backgroundColor  = bg;
-      if (currentSettings.centerBlockEnabled) {
-        displayWrapper.style.backgroundColor = bg;
-      } else {
-        displayWrapper.style.backgroundColor = 'transparent';
-      }
-      displayEl.style.color = text;
-      messageEl.style.color = text;
-      statusEl.style.color = text;
-    }
-
-    function clearFade() {
-      if (fadeTimeout) clearTimeout(fadeTimeout);
-      fadeTimeout = null;
-      document.body.classList.remove('fade-out');
+      placeLogo(s);
+      buildOverlays(s);
+      render();
     }
 
     function formatTime(ms) {
-      ms = Math.max(ms, 0);
-      const totalSeconds = Math.floor(ms / 1000);
+      const totalSeconds = Math.floor(Math.max(ms, 0) / 1000);
       const h = Math.floor(totalSeconds / 3600);
       const m = Math.floor((totalSeconds % 3600) / 60);
       const s = totalSeconds % 60;
-      const pad = n => String(n).padStart(2,'0');
+      const pad = n => String(n).padStart(2, '0');
+      const format = settings ? settings.timeFormat : 'hh:mm:ss';
+      if (format === 'mm:ss') return `${pad(Math.floor(totalSeconds / 60))}:${pad(s)}`;
+      if (format === 'auto' && h === 0) return `${pad(m)}:${pad(s)}`;
       return `${pad(h)}:${pad(m)}:${pad(s)}`;
     }
 
-    function updateDisplay(ms) {
-      displayEl.textContent = formatTime(ms);
+    function durationMs(s) {
+      const h = parseInt(s.durHours, 10) || 0;
+      const m = parseInt(s.durMinutes, 10) || 0;
+      const sec = parseInt(s.durSeconds, 10) || 0;
+      return ((h * 60 + m) * 60 + sec) * 1000;
     }
 
-    function calculateTargetTimestampFromDuration() {
-      const hours = parseInt(currentSettings.durHours, 10)   || 0;
-      const minutes = parseInt(currentSettings.durMinutes, 10) || 0;
-      const seconds = parseInt(currentSettings.durSeconds, 10) || 0;
-      const totalMs = ((hours * 60 + minutes) * 60 + seconds) * 1000;
-      const now = Date.now();
-      return now + totalMs;
-    }
-
-    function calculateTargetTimestampFromTime() {
-      const now = new Date();
-      if (!currentSettings.targetTime) {
-        return Date.now();
-      }
-      const [h, m, s] = currentSettings.targetTime.split(':').map(v => parseInt(v, 10) || 0);
+    function msUntilTargetTime(s, now) {
+      if (!s.targetTime) return 0;
+      const [h, m, sec] = s.targetTime.split(':').map(v => parseInt(v, 10) || 0);
       const target = new Date(now);
-      target.setHours(h, m, s || 0, 0);
-      if (target.getTime() <= now.getTime()) {
-        target.setDate(target.getDate() + 1);
-      }
-      return target.getTime();
+      target.setHours(h, m, sec || 0, 0);
+      if (target.getTime() <= now) target.setDate(target.getDate() + 1);
+      return target.getTime() - now;
     }
 
-    function toSettings() {
-      window.open('/countdown/', '_blank');
-    }
-
-    function startCountdown() {
-      if (!currentSettings) loadSettings();
-
-      if (!wasStarted) {
-        if (currentSettings.mode === 'time') {
-          targetTimestamp = calculateTargetTimestampFromTime();
-        } else {
-          targetTimestamp = calculateTargetTimestampFromDuration();
-        }
-        wasStarted = true;
-      } else if (remainingMs > 0) {
-        targetTimestamp = Date.now() + remainingMs;
-      }
-
-      if (intervalId) clearInterval(intervalId);
-      clearFade();
-      document.body.classList.remove('fade-out');
-
-      isRunning = true;
-      statusEl.textContent = 'Running';
-
-      intervalId = setInterval(tick, 200);
-      tick();
-    }
-
-    function pauseCountdown() {
-      if (!isRunning) return;
-      isRunning = false;
-      if (intervalId) {
-        clearInterval(intervalId);
-        intervalId = null;
-      }
-      const now = Date.now();
-      if (targetTimestamp != null) {
-        remainingMs = Math.max(targetTimestamp - now, 0);
-      }
-      statusEl.textContent = 'Paused';
-      clearFade();
-    }
-
-    function resetCountdown() {
-      isRunning = false;
-      wasStarted = false;
-      remainingMs = 0;
-      targetTimestamp = null;
-      if (intervalId) {
-        clearInterval(intervalId);
-        intervalId = null;
-      }
-      statusEl.textContent = 'Idle';
-      clearFade();
-      loadSettings();
-      updateDisplayFromSettingsInitial();
-    }
-
-    function updateDisplayFromSettingsInitial() {
-      if (!currentSettings) return;
-      if (currentSettings.mode === 'time') {
-        const target = calculateTargetTimestampFromTime();
-        const now = Date.now();
-        const diff = target - now;
-        updateDisplay(diff);
-        applyAlertColours(diff);
-      } else {
-        const hours = parseInt(currentSettings.durHours, 10)   || 0;
-        const minutes = parseInt(currentSettings.durMinutes, 10) || 0;
-        const seconds = parseInt(currentSettings.durSeconds, 10) || 0;
-        const totalMs = ((hours * 60 + minutes) * 60 + seconds) * 1000;
-        updateDisplay(totalMs);
-        applyAlertColours(totalMs);
+    function remainingMs(now) {
+      switch (timer.state) {
+        case 'running': return Math.max(timer.endsAt - now, 0);
+        case 'paused':
+        case 'stopped': return timer.remainingMs || 0;
+        case 'finished': return 0;
+        default:
+          if (!settings) return 0;
+          return settings.mode === 'time' ? msUntilTargetTime(settings, now) : durationMs(settings);
       }
     }
 
-    function onFinished() {
-      updateDisplay(0);
-      applyAlertColours(0);
-      statusEl.textContent = 'Finished';
-
-      stopCountdown(false);
-
-      clearFade();
-
-      const fadeSeconds = currentSettings && typeof currentSettings.fadeToBlackSeconds === 'number'
-        ? currentSettings.fadeToBlackSeconds
-        : 5;
-      const fadeMs = Math.max(0, fadeSeconds) * 1000;
-
-      fadeTimeout = setTimeout(() => {
-        document.body.classList.add('fade-out');
-      }, fadeMs);
+    function alertColours(ms) {
+      const s = settings;
+      const sec = Math.floor(ms / 1000);
+      const t1 = Number(s.alert1Minutes) * 60 + Number(s.alert1Seconds);
+      const t2 = Number(s.alert2Minutes) * 60 + Number(s.alert2Seconds);
+      if (s.alert2Enabled && t2 > 0 && sec <= t2) return { bg: s.alert2Bg, text: s.alert2Text };
+      if (s.alert1Enabled && t1 > 0 && sec <= t1) return { bg: s.alert1Bg, text: s.alert1Text };
+      return { bg: s.bgColor, text: s.textColor };
     }
 
-    function tick() {
-      if (!isRunning || targetTimestamp == null) return;
-      const now = Date.now();
-      const diff = targetTimestamp - now;
-      if (diff <= 0) {
-        onFinished();
-        return;
+    let lastText = '';
+    function render() {
+      if (!settings) return;
+      const now = Date.now() + clockOffset;
+      const ms = remainingMs(now);
+
+      const text = formatTime(ms);
+      if (text !== lastText) {
+        displayEl.textContent = text;
+        lastText = text;
       }
-      remainingMs = diff;
-      updateDisplay(diff);
-      applyAlertColours(diff);
+
+      const fadeMs = Math.max(0, Number(settings.fadeToBlackSeconds) || 0) * 1000;
+      const faded = settings.fadeTo !== 'none' &&
+        timer.state === 'finished' && timer.finishedAt != null && now - timer.finishedAt >= fadeMs;
+      document.body.classList.toggle('fade-out', faded);
+      document.body.classList.toggle('fade-black', faded && settings.fadeTo === 'black');
+
+      const { bg, text: textColour } = alertColours(ms);
+      document.body.style.backgroundColor = faded ? settings.bgColor : bg;
+      displayWrapper.style.backgroundColor = settings.centerBlockEnabled ? bg : 'transparent';
+      displayEl.style.color = textColour;
+      messageEl.style.color = settings.messageUseTextColor ? textColour : settings.messageColor;
+      statusEl.style.color = textColour;
+      subMessageEl.style.color = settings.subMessageUseTextColor ? textColour : settings.subMessageColor;
+      renderOverlays(textColour);
+
+      statusEl.textContent = STATUS_LABELS[timer.state] || 'Idle';
     }
 
-    function stopCountdown(updateStatus = true) {
-      isRunning = false;
-      if (intervalId) {
-        clearInterval(intervalId);
-        intervalId = null;
+    setInterval(render, 100);
+
+    // Remote control
+    async function sendAction(action) {
+      try {
+        await fetch('/api/action', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action })
+        });
+      } catch (err) {
+        console.warn('Failed to send action', err);
       }
-      if (updateStatus) {
-        statusEl.textContent = 'Stopped';
-      }
-    }
-
-    // Remote control support (opt-in so the timer can run independently)
-    const REMOTE_CONTROL_KEY = 'countdownRemoteControlEnabled';
-
-    const controlActions = {
-      start: startCountdown,
-      pause: pauseCountdown,
-      reset: resetCountdown,
-      stop: () => stopCountdown(true),
-      fullscreen: toggleFullscreen,
-    };
-
-    async function refreshSettingsFromServer(newSettings) {
-      currentSettings = Object.assign(defaultSettings(), newSettings || {});
-      applySettingsToDisplay();
-      updateDisplayFromSettingsInitial();
     }
 
     function handleControlMessage(event) {
+      let data;
       try {
-        const data = JSON.parse(event.data);
-        if (!data) return;
-
-        if (data.type === 'settings' && data.settings) {
-          refreshSettingsFromServer(data.settings);
-        } else if (data.type === 'action' && data.action && controlActions[data.action]) {
-          controlActions[data.action]();
-        }
+        data = JSON.parse(event.data);
       } catch (err) {
         console.warn('Invalid control message', err);
+        return;
+      }
+      if (!data) return;
+
+      if (data.type === 'settings' && data.settings) {
+        applySettings(data.settings);
+      } else if (data.type === 'timer' && data.timer) {
+        timer = data.timer;
+        clockOffset = data.timer.serverNow - Date.now();
+        render();
+      } else if (data.type === 'action' && data.action === 'fullscreen' && !isPreview && !isObs) {
+        toggleFullscreen();
       }
     }
 
-    function remoteControlEnabled() {
-      const params = new URLSearchParams(window.location.search);
-      if (params.has('remote')) {
-        const enabled = params.get('remote') !== '0';
-        localStorage.setItem(REMOTE_CONTROL_KEY, enabled ? '1' : '0');
-        return enabled;
-      }
-      return localStorage.getItem(REMOTE_CONTROL_KEY) === '1';
+    function setConnected(connected) {
+      connectionEl.textContent = connected ? '' : '(disconnected – retrying…)';
+      connectionEl.classList.toggle('offline', !connected);
     }
 
     function connectControlSocket() {
-      if (!remoteControlEnabled()) return;
-
       const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
-      const url = `${protocol}://${window.location.host}/control`;
-      let socket;
+      const socket = new WebSocket(`${protocol}://${window.location.host}/control`);
 
-      try {
-        socket = new WebSocket(url);
-      } catch (err) {
-        console.warn('Unable to connect to control socket', err);
-        return;
-      }
-
+      socket.addEventListener('open', () => setConnected(true));
       socket.addEventListener('message', handleControlMessage);
       socket.addEventListener('close', () => {
+        setConnected(false);
         setTimeout(connectControlSocket, 2000);
       });
-      socket.addEventListener('error', () => {
-        socket.close();
-      });
+      socket.addEventListener('error', () => socket.close());
     }
 
     // Fullscreen helpers
     function isFullscreen() {
-      return !!(
-        document.fullscreenElement ||
-        document.webkitFullscreenElement ||
-        document.mozFullScreenElement ||
-        document.msFullscreenElement
-      );
+      return !!(document.fullscreenElement || document.webkitFullscreenElement);
     }
 
     function updateFullscreenClass() {
       document.body.classList.toggle('fullscreen-active', isFullscreen());
     }
 
+    // Browsers only allow real fullscreen from a click/keypress on this page, so a remote
+    // request falls back to hiding the top bar ("clean" mode).
     function toggleFullscreen() {
-      if (!isFullscreen()) {
-        const el = document.documentElement;
-        if (el.requestFullscreen)            el.requestFullscreen();
-        else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
-        else if (el.mozRequestFullScreen)    el.mozRequestFullScreen();
-        else if (el.msRequestFullscreen)     el.msRequestFullscreen();
-      } else {
-        if (document.exitFullscreen)            document.exitFullscreen();
-        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
-        else if (document.mozCancelFullScreen)  document.mozCancelFullScreen();
-        else if (document.msExitFullscreen)     document.msExitFullscreen();
+      if (isFullscreen()) {
+        (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+        return;
       }
+      if (document.body.classList.contains('clean')) {
+        document.body.classList.remove('clean');
+        return;
+      }
+      const el = document.documentElement;
+      const request = el.requestFullscreen || el.webkitRequestFullscreen;
+      Promise.resolve()
+        .then(() => request.call(el))
+        .catch(() => document.body.classList.add('clean'));
     }
 
     document.addEventListener('fullscreenchange', updateFullscreenClass);
     document.addEventListener('webkitfullscreenchange', updateFullscreenClass);
-    document.addEventListener('mozfullscreenchange', updateFullscreenClass);
-    document.addEventListener('MSFullscreenChange', updateFullscreenClass);
 
     // Button wiring
-    settingsBtn.addEventListener('click', toSettings);
-    startBtn.addEventListener('click', startCountdown);
-    pauseBtn.addEventListener('click', pauseCountdown);
-    resetBtn.addEventListener('click', resetCountdown);
-    fullscreenBtn.addEventListener('click', toggleFullscreen);
+    document.getElementById('settingsBtn').addEventListener('click', () => window.open('/', '_blank'));
+    document.getElementById('startBtn').addEventListener('click', () => sendAction('start'));
+    document.getElementById('pauseBtn').addEventListener('click', () => sendAction('pause'));
+    document.getElementById('resetBtn').addEventListener('click', () => sendAction('reset'));
+    document.getElementById('fullscreenBtn').addEventListener('click', toggleFullscreen);
 
     // Keyboard shortcuts: space=start/pause, r=reset, f=fullscreen toggle
     document.addEventListener('keydown', (e) => {
+      if (isPreview) return;
       if (e.code === 'Space') {
         e.preventDefault();
-        if (isRunning) pauseCountdown(); else startCountdown();
+        sendAction('toggle');
       } else if (e.key === 'r' || e.key === 'R') {
-        resetCountdown();
+        sendAction('reset');
       } else if (e.key === 'f' || e.key === 'F') {
         toggleFullscreen();
       }
     });
 
-    // Init
-    loadSettings();
     updateFullscreenClass();
     connectControlSocket();
   </script>
